@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>aMail — Sign in</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    [data-theme="light"] { --bg: #f8fafc; --panel: #ffffff; --muted: #6b7280; --accent: #0ea5a4; --text:#0b1220 }
+    [data-theme="dark"]  { --bg: #0b1220; --panel: #071029; --muted: #9ca3af; --accent: #60a5fa; --text:#e6eef8 }
+    body{ background: linear-gradient(180deg, rgba(0,0,0,0.03), transparent), var(--bg); color:var(--text); }
+    .glass { background: rgba(255,255,255,0.03); backdrop-filter: blur(6px); }
+    .btn { @apply px-3 py-2 rounded-md font-medium shadow-sm; }
+  </style>
+</head>
+<body data-theme="light" class="min-h-screen font-sans">
+  <!-- SINGLE-FILE HTML frontend (vanilla JS). Backend-ready: set API_URL constant below -->
+
+  <script>
+    // Set your backend API root here (no trailing slash). Example: https://api.yourdomain.com
+    const API_URL = window.location.origin; // replace with actual backend URL after deploy
+  </script>
+
+  <div id="app" class="min-h-screen flex items-center justify-center p-6">
+    <!-- Sign-in container (initial view) -->
+    <div id="signinView" class="w-full max-w-sm bg-white rounded-lg shadow p-6">
+      <h1 class="text-2xl font-semibold mb-4">Sign in to aMail</h1>
+      <form id="signinForm" class="space-y-3">
+        <input id="si_email" type="email" placeholder="Email" required class="w-full border rounded px-3 py-2" />
+        <input id="si_pass" type="password" placeholder="Password" required class="w-full border rounded px-3 py-2" />
+        <div class="flex items-center justify-between">
+          <button class="bg-blue-600 text-white px-4 py-2 rounded" type="submit">Sign in</button>
+          <a id="toSignup" href="#" class="text-blue-600 text-sm">Create account</a>
+        </div>
+        <div id="si_error" class="text-red-600 text-sm"></div>
+      </form>
+    </div>
+
+    <!-- Main app (hidden until signed in) -->
+    <div id="mainApp" class="hidden w-full max-w-7xl">
+      <div class="flex items-start gap-6">
+        <!-- Sidebar -->
+        <aside class="w-72 bg-white/80 panel rounded-lg p-4 shadow">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="w-10 h-10 rounded-full bg-blue-500 flex items-center justify-center font-bold text-white">AM</div>
+            <div>
+              <div id="userDisplay" class="font-semibold text-sm">User</div>
+              <div id="userEmail" class="text-xs muted">you@domain</div>
+            </div>
+          </div>
+          <button id="composeFab" class="w-full bg-blue-600 text-white px-3 py-2 rounded mb-4">+ Compose</button>
+          <nav class="space-y-2">
+            <button class="w-full text-left py-2 px-2 rounded hover:bg-gray-100" data-folder="inbox">Inbox</button>
+            <button class="w-full text-left py-2 px-2 rounded hover:bg-gray-100" data-folder="sent">Sent</button>
+            <button class="w-full text-left py-2 px-2 rounded hover:bg-gray-100" data-folder="junk">Junk Mail</button>
+          </nav>
+          <div class="mt-6 text-xs muted">
+            <a id="logoutLink" href="#" class="text-sm text-red-600">Sign out</a>
+          </div>
+        </aside>
+
+        <!-- Mail list + preview -->
+        <section class="flex-1 bg-white/80 panel rounded-lg p-4 shadow">
+          <div class="flex items-center justify-between mb-4">
+            <h2 id="folderTitle" class="text-lg font-semibold">Inbox</h2>
+            <div class="text-sm muted">aMail — demo</div>
+          </div>
+
+          <div class="flex gap-4">
+            <ul id="mailList" class="w-1/3 max-h-[60vh] overflow-auto space-y-2"></ul>
+            <div id="mailPreview" class="flex-1 border rounded p-4">Select a message</div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Signup modal (simple page-like view) -->
+    <div id="signupView" class="hidden w-full max-w-sm bg-white rounded-lg shadow p-6">
+      <h1 class="text-2xl font-semibold mb-4">Create aMail account</h1>
+      <form id="signupForm" class="space-y-3">
+        <input id="su_name" placeholder="Display name" class="w-full border rounded px-3 py-2" />
+        <input id="su_email" type="email" placeholder="Email" required class="w-full border rounded px-3 py-2" />
+        <input id="su_pass" type="password" placeholder="Password" required class="w-full border rounded px-3 py-2" />
+        <div class="flex items-center justify-between">
+          <button class="bg-green-600 text-white px-4 py-2 rounded" type="submit">Create account</button>
+          <a id="toSignin" href="#" class="text-blue-600 text-sm">Back to sign in</a>
+        </div>
+        <div id="su_error" class="text-red-600 text-sm"></div>
+      </form>
+    </div>
+
+    <!-- Composer modal -->
+    <div id="composer" class="fixed inset-0 flex items-center justify-center hidden z-50">
+      <div class="absolute inset-0 bg-black/40" onclick="closeComposer()"></div>
+      <div class="relative w-[90%] max-w-2xl bg-white rounded-lg p-6 shadow">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-semibold">New a-mail</h3>
+          <button onclick="closeComposer()" class="text-sm muted">Close</button>
+        </div>
+        <input id="c_to" placeholder="To (user@example.com)" class="w-full border rounded px-3 py-2 mb-2" />
+        <input id="c_subject" placeholder="Subject" class="w-full border rounded px-3 py-2 mb-2" />
+        <textarea id="c_body" rows="6" placeholder="Write your message (ovs)" class="w-full border rounded px-3 py-2 mb-2"></textarea>
+        <div>
+          <label class="text-sm muted">Attachments (max 5)</label>
+          <input id="c_files" type="file" multiple class="block mt-2 mb-3" />
+        </div>
+        <div class="flex justify-end">
+          <button id="sendBtn" class="bg-blue-600 text-white px-4 py-2 rounded">Send</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+// Vanilla JS frontend that talks to the backend REST API with JWT
+const qs = s => document.querySelector(s);
+const qsa = s => Array.from(document.querySelectorAll(s));
+let state = { token: localStorage.getItem('amail_token') || null, user: null, folder: 'inbox' };
+
+async function api(path, opts={}){
+  const headers = opts.headers || {};
+  if(state.token) headers['Authorization'] = 'Bearer '+state.token;
+  headers['Content-Type'] = headers['Content-Type'] || 'application/json';
+  const res = await fetch((API_URL||'')+path, {...opts, headers});
+  if(res.status===401){ logout(); throw new Error('Unauthorized'); }
+  return res.json();
+}
+
+// UI wiring
+qs('#signinForm').addEventListener('submit', async e=>{ e.preventDefault(); await signIn(); });
+qs('#signupForm').addEventListener('submit', async e=>{ e.preventDefault(); await signUp(); });
+qs('#toSignup').addEventListener('click', e=>{ e.preventDefault(); showSignup(); });
+qs('#toSignin').addEventListener('click', e=>{ e.preventDefault(); showSignin(); });
+qs('#composeFab').addEventListener('click', e=>{ openComposer(); });
+qs('#logoutLink').addEventListener('click', e=>{ e.preventDefault(); logout(); });
+qs('#sendBtn').addEventListener('click', async e=>{ await sendMail(); });
+qsa('aside button[data-folder]').forEach(b=>b.addEventListener('click', e=>{ setFolder(e.currentTarget.dataset.folder); }));
+
+function showSignin(){ qs('#signinView').classList.remove('hidden'); qs('#signupView').classList.add('hidden'); qs('#mainApp').classList.add('hidden'); }
+function showSignup(){ qs('#signinView').classList.add('hidden'); qs('#signupView').classList.remove('hidden'); qs('#mainApp').classList.add('hidden'); }
+function showMain(){ qs('#signinView').classList.add('hidden'); qs('#signupView').classList.add('hidden'); qs('#mainApp').classList.remove('hidden'); }
+
+async function signIn(){
+  const email = qs('#si_email').value.trim(); const pass = qs('#si_pass').value;
+  qs('#si_error').textContent='';
+  try{
+    const res = await fetch((API_URL||'')+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass})});
+    const data = await res.json(); if(!res.ok) throw new Error(data.message||'Login failed');
+    state.token = data.token; localStorage.setItem('amail_token', state.token);
+    await afterLogin();
+  }catch(err){ qs('#si_error').textContent = err.message; }
+}
+
+async function signUp(){
+  const email = qs('#su_email').value.trim(); const pass = qs('#su_pass').value; const name = qs('#su_name').value.trim();
+  qs('#su_error').textContent='';
+  try{
+    const res = await fetch((API_URL||'')+'/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,displayName:name,password:pass})});
+    const data = await res.json(); if(!res.ok) throw new Error(data.message||'Signup failed');
+    // After signup, redirect to sign-in
+    alert('Account created — please sign in'); showSignin(); qs('#si_email').value = email;
+  }catch(err){ qs('#su_error').textContent = err.message; }
+}
+
+async function afterLogin(){
+  // parse token payload to show user info (simple decode)
+  try{ const payload = JSON.parse(atob(state.token.split('.')[1])); state.user = payload; qs('#userDisplay').textContent = payload.displayName || payload.email.split('@')[0]; qs('#userEmail').textContent = payload.email; }catch(e){}
+  showMain(); loadFolder(state.folder);
+}
+
+function logout(){ state.token=null; state.user=null; localStorage.removeItem('amail_token'); showSignin(); }
+
+function openComposer(){ qs('#composer').classList.remove('hidden'); }
+function closeComposer(){ qs('#composer').classList.add('hidden'); qs('#c_to').value=''; qs('#c_subject').value=''; qs('#c_body').value=''; qs('#c_files').value=''; }
+
+function setFolder(f){ state.folder = f; qs('#folderTitle').textContent = f.charAt(0).toUpperCase()+f.slice(1); loadFolder(f); }
+
+async function loadFolder(folder){
+  if(!state.token) return;
+  qs('#mailList').innerHTML = '<li class="muted">Loading…</li>';
+  try{
+    const msgs = await api('/messages');
+    const filtered = msgs.filter(m => {
+      if(folder==='sent') return m.from===state.user.email;
+      if(folder==='junk') return m.folder==='junk';
+      return m.to===state.user.email && (!m.folder || m.folder==='inbox');
+    });
+    renderMailList(filtered);
+  }catch(err){ qs('#mailList').innerHTML = '<li class="text-red-600">Failed to load</li>'; }
+}
+
+function renderMailList(list){ const el = qs('#mailList'); el.innerHTML=''; if(list.length===0){ el.innerHTML = '<li class="muted">No messages</li>'; qs('#mailPreview').innerHTML='No message selected.'; return; }
+  list.sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
+  list.forEach(m=>{
+    const li = document.createElement('li'); li.className='p-3 border rounded cursor-pointer';
+    li.innerHTML = `<div class=\"font-semibold\">${escape(m.subject||'(no subject)')}</div><div class=\"text-xs muted\">From: ${escape(m.from)} • ${new Date(m.createdAt).toLocaleString()}</div>`;
+    li.addEventListener('click', ()=> showMessage(m)); el.appendChild(li);
+  });
+}
+
+function showMessage(m){ const el = qs('#mailPreview'); el.innerHTML = `<div class=\"mb-3\"><div class=\"font-bold\">${escape(m.subject||'(no subject)')}</div><div class=\"text-xs muted\">From: ${escape(m.from)} • To: ${escape(m.to)}</div></div><div class=\"border p-3 rounded\"><pre style=\"white-space:pre-wrap\">${escape(m.body||'')}</pre></div>`;
+  if(m.attachments && m.attachments.length){ const att = document.createElement('div'); att.className='mt-3'; att.innerHTML='<div class="font-semibold mb-2">Attachments</div>'; m.attachments.forEach(a=>{ const ael = document.createElement('div'); ael.className='p-2 border rounded mb-2 flex justify-between items-center'; ael.innerHTML = `<div><div class=\"font-medium\">${escape(a.name)}</div><div class=\"text-xs muted\">${escape(a.type)} • ${escape(a.size||'')}</div></div><div><a class=\"text-blue-600\" href=\"${escape(a.url)}\" target=\"_blank\" download>Download</a></div>`; att.appendChild(ael); }); el.appendChild(att); }
+}
+
+async function sendMail(){
+  const to = qs('#c_to').value.trim(); const subject = qs('#c_subject').value.trim(); const body = qs('#c_body').value.trim(); const files = qs('#c_files').files;
+  if(!to) return alert('Enter recipient');
+  // convert files to dataURLs (server must accept attachments as data URLs or use multipart on backend)
+  const attachments = [];
+  for(const f of files){ attachments.push({ name:f.name, type:f.type, size:f.size, url: await readFileAsDataURL(f) }); }
+  try{
+    const res = await api('/messages', { method:'POST', body: JSON.stringify({ to, subject, body, attachments }) });
+    closeComposer(); alert('Message sent'); loadFolder(state.folder);
+  }catch(err){ alert('Send failed'); }
+}
+
+function readFileAsDataURL(file){ return new Promise(res=>{ const r = new FileReader(); r.onload = ()=>res(r.result); r.readAsDataURL(file); }); }
+
+function escape(s){ if(!s) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// On load: if token exists, try to resume session
+window.addEventListener('DOMContentLoaded', async ()=>{
+  if(state.token){ try{ await afterLogin(); }catch(e){ logout(); } }
+});
+</script>
+</body>
+</html>
